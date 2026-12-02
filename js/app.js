@@ -1,4 +1,4 @@
-const { createApp } = Vue;
+const { createApp, reactive } = Vue;
 
 const STORAGE_KEY = 'conversionHistory';
 const MIGRATED_FLAG_KEY = 'conversionHistoryMigrated';
@@ -64,6 +64,17 @@ async function getAllHistoryItems() {
   });
 }
 
+// Практична №13: отримання одного запису за ключем для сторінки «/history/:id»
+async function getHistoryItem(id) {
+  const db = await openDB();
+  return new Promise((resolve, reject) => {
+    const tx = db.transaction(STORE_NAME, 'readonly');
+    const request = tx.objectStore(STORE_NAME).get(id);
+    request.onsuccess = () => resolve(request.result);
+    request.onerror = () => reject(request.error);
+  });
+}
+
 async function deleteHistoryItem(id) {
   const db = await openDB();
   return new Promise((resolve, reject) => {
@@ -91,12 +102,138 @@ async function migrateLocalStorageToIndexedDB() {
 }
 
 // ==========================================
+// Практична №13 (Варіант 6): клієнтська маршрутизація (hash-based SPA)
+// ==========================================
+
+// Спільний реактивний стан роутера: Vue перемальовує контейнер <main id="app">
+// щоразу, коли view-функція змінює поточну «сторінку» та її параметри.
+const routerState = reactive({
+  path: '/',
+  page: 'home',
+  params: {}
+});
+
+const APP_TITLE = 'Конвертер валют і одиниць';
+
+function setPage(page, params, title) {
+  routerState.page = page;
+  routerState.params = params;
+  document.title = `${title} — ${APP_TITLE}`;
+}
+
+// View-функції маршрутів. Кожна лише вмикає потрібну «сторінку»:
+// попередній вміст контейнера прибирається через v-if, а розмітку і дані
+// рендерять уже наявні частини компонента ConverterForm (практикуми 7, 11, 12).
+function renderHome() {
+  setPage('home', {}, 'Форма конвертації');
+}
+
+function renderHistory() {
+  setPage('history', {}, 'Історія конвертацій');
+}
+
+function renderHistoryDetail(params) {
+  setPage('detail', params, `Операція #${params.id}`);
+}
+
+function renderNotFound() {
+  setPage('not-found', {}, 'Сторінку не знайдено');
+}
+
+// Таблиця маршрутів SPA: патерн шляху → view-функція.
+// «/» — форма конвертації, «/history» — історія зі сховища "history",
+// «/history/:id» — деталі однієї операції (:id — ключ запису в IndexedDB).
+const routes = [
+  { path: '/', view: renderHome },
+  { path: '/history', view: renderHistory },
+  { path: '/history/:id', view: renderHistoryDetail }
+];
+
+/**
+ * Зіставляє шлях із патернами таблиці маршрутів і витягує параметри (:id)
+ */
+function matchRoute(path) {
+  const pathParts = path.split('/').filter(Boolean);
+
+  for (const route of routes) {
+    const routeParts = route.path.split('/').filter(Boolean);
+    if (routeParts.length !== pathParts.length) continue;
+
+    const params = {};
+    const isMatch = routeParts.every((part, i) => {
+      if (part.startsWith(':')) {
+        params[part.slice(1)] = decodeURIComponent(pathParts[i]);
+        return true;
+      }
+      return part === pathParts[i];
+    });
+
+    if (isMatch) return { view: route.view, params };
+  }
+
+  return null; // маршрут не знайдено — сторінка 404
+}
+
+function getCurrentPath() {
+  return location.hash.slice(1) || '/';
+}
+
+/**
+ * Головна функція роутера: визначає шлях, шукає маршрут і викликає його view
+ */
+function renderRoute() {
+  const path = getCurrentPath();
+  const match = matchRoute(path);
+
+  routerState.path = path;
+  if (match) {
+    match.view(match.params);
+  } else {
+    renderNotFound();
+  }
+
+  window.scrollTo(0, 0);
+}
+
+/**
+ * Програмна навігація без перезавантаження сторінки (змінюється лише hash)
+ */
+function navigate(path) {
+  if (getCurrentPath() === path) {
+    renderRoute();
+    return;
+  }
+  location.hash = path;
+}
+
+// Кнопки «назад»/«вперед» браузера та ручна зміна адреси
+window.addEventListener('hashchange', renderRoute);
+
+// Перехоплення кліків по внутрішніх посиланнях з атрибутом data-link
+document.addEventListener('click', (event) => {
+  const link = event.target.closest('a[data-link]');
+  if (!link) return;
+
+  // Ctrl/Cmd/Shift-клік або середня кнопка — залишаємо стандартну поведінку (нова вкладка)
+  if (event.button !== 0 || event.ctrlKey || event.metaKey || event.shiftKey) return;
+
+  event.preventDefault();
+  navigate(link.getAttribute('href').replace(/^#/, ''));
+});
+
+// ==========================================
 // Vue-компонент форми, Canvas-графіка та історії
 // ==========================================
 
 const ConverterForm = {
+  // Практична №13: поточна «сторінка» та параметр :id передаються з роутера
+  props: {
+    page: { type: String, default: 'home' },
+    itemId: { type: String, default: '' }
+  },
   template: `
-    <section class="card converter-section">
+    <!-- Маршрут «/» — форма конвертації -->
+    <section v-if="page === 'home'" class="card converter-section">
       <div class="converter-header">
         <h2>Форма конвертації</h2>
       </div>
@@ -150,8 +287,15 @@ const ConverterForm = {
           Зберегти конвертацію
         </button>
       </form>
+
+      <p v-if="saveNotice" class="save-notice">
+        {{ saveNotice }}
+        <a href="#/history" data-link>Перейти до історії &rarr;</a>
+      </p>
     </section>
 
+    <!-- Маршрут «/history» — графік та історія конвертацій -->
+    <template v-if="page === 'history'">
     <!-- Практична №12 (Варіант 6): Міні-графік історії конвертацій на Canvas -->
     <section class="card chart-section">
       <div class="chart-header">
@@ -167,7 +311,8 @@ const ConverterForm = {
       </div>
 
       <p class="chart-subtitle">
-        Наведіть курсор на точку графіка, щоб переглянути деталі операції
+        Наведіть курсор на точку графіка, щоб переглянути деталі операції,
+        або клацніть по ній, щоб відкрити сторінку операції
       </p>
 
       <div class="canvas-wrapper">
@@ -178,6 +323,7 @@ const ConverterForm = {
           height="220"
           @mousemove="handleCanvasMouseMove"
           @mouseleave="handleCanvasMouseLeave"
+          @click="handleCanvasClick"
         ></canvas>
       </div>
     </section>
@@ -194,7 +340,17 @@ const ConverterForm = {
       <ul v-else class="history-list">
         <li v-for="item in history" :key="item.id || item.timestamp" class="history-item">
           <div class="history-info">
-            <span class="history-main">
+            <!-- Практична №13: посилання на сторінку деталей «/history/:id» -->
+            <a
+              v-if="item.id"
+              :href="'#/history/' + item.id"
+              data-link
+              class="history-main history-link"
+              title="Відкрити деталі операції"
+            >
+              {{ item.amount }} {{ item.from }} &rarr; {{ item.result }} {{ item.to }}
+            </a>
+            <span v-else class="history-main">
               {{ item.amount }} {{ item.from }} &rarr; {{ item.result }} {{ item.to }}
             </span>
             <span class="history-time">{{ formatDate(item.timestamp) }}</span>
@@ -209,6 +365,68 @@ const ConverterForm = {
           </button>
         </li>
       </ul>
+    </section>
+    </template>
+
+    <!-- Маршрут «/history/:id» — деталі однієї операції -->
+    <section v-if="page === 'detail'" class="card detail-section">
+      <h2>Деталі операції #{{ itemId }}</h2>
+
+      <p v-if="detailLoading" class="status-message">Завантаження запису...</p>
+
+      <template v-else-if="detailItem">
+        <p class="detail-summary">
+          {{ detailItem.amount }} {{ detailItem.from }} &rarr; {{ detailItem.result }} {{ detailItem.to }}
+        </p>
+
+        <dl class="detail-list">
+          <div class="detail-row">
+            <dt>Ідентифікатор (id)</dt>
+            <dd>{{ detailItem.id }}</dd>
+          </div>
+          <div class="detail-row">
+            <dt>Звідки (from)</dt>
+            <dd>{{ detailItem.from }}</dd>
+          </div>
+          <div class="detail-row">
+            <dt>Куди (to)</dt>
+            <dd>{{ detailItem.to }}</dd>
+          </div>
+          <div class="detail-row">
+            <dt>Кількість (amount)</dt>
+            <dd>{{ detailItem.amount }} {{ detailItem.from }}</dd>
+          </div>
+          <div class="detail-row">
+            <dt>Результат (result)</dt>
+            <dd>{{ detailItem.result }} {{ detailItem.to }}</dd>
+          </div>
+          <div class="detail-row">
+            <dt>Курс операції</dt>
+            <dd>1 {{ detailItem.from }} = {{ getItemRate(detailItem) }} {{ detailItem.to }}</dd>
+          </div>
+          <div class="detail-row">
+            <dt>Дата і час (timestamp)</dt>
+            <dd>{{ formatDate(detailItem.timestamp) }}</dd>
+          </div>
+        </dl>
+
+        <div class="detail-actions">
+          <a href="#/history" data-link class="btn-link">&larr; До історії</a>
+          <button type="button" class="btn-refresh" @click="repeatConversion(detailItem)">
+            Повторити конвертацію
+          </button>
+          <button type="button" class="btn-delete" @click="handleDeleteFromDetail(detailItem.id)">
+            Видалити
+          </button>
+        </div>
+      </template>
+
+      <template v-else>
+        <p class="error-message">
+          Операцію з ідентифікатором «{{ itemId }}» не знайдено в історії.
+        </p>
+        <a href="#/history" data-link class="btn-link">&larr; До історії</a>
+      </template>
     </section>
   `,
   data() {
@@ -226,10 +444,26 @@ const ConverterForm = {
       isAnimating: false,
       animationProgress: 1,
       chartPoints: [],
-      hoveredPointIndex: -1
+      hoveredPointIndex: -1,
+      // Практична №13: стан сторінки деталей та повідомлення про збереження
+      detailItem: null,
+      detailLoading: false,
+      saveNotice: ''
     };
   },
+  watch: {
+    // Реакція компонента на зміну маршруту (page або :id)
+    routeKey: {
+      handler() {
+        this.handleRouteChange();
+      },
+      immediate: true
+    }
+  },
   computed: {
+    routeKey() {
+      return `${this.page}:${this.itemId}`;
+    },
     currencies() {
       return Object.keys(this.rates);
     },
@@ -302,6 +536,7 @@ const ConverterForm = {
         const allItems = await getAllHistoryItems();
         saveToLocalStorage(allItems);
         await this.refreshHistory();
+        this.saveNotice = `Збережено: ${record.amount} ${record.from} → ${record.result} ${record.to}.`;
       } catch (err) {
         console.error('Помилка запису в IndexedDB:', err);
         this.dbError = 'Не вдалося зберегти запис у IndexedDB. Збережено локально в localStorage.';
@@ -324,6 +559,91 @@ const ConverterForm = {
         this.dbError = 'Не вдалося видалити запис із бази даних.';
       }
     },
+    // ==========================================
+    // Практична №13: обробка маршрутів у компоненті
+    // ==========================================
+
+    /**
+     * Викликається при кожній зміні маршруту: вмикає графік на «/history»,
+     * завантажує запис на «/history/:id» і зупиняє анімацію на інших сторінках
+     */
+    handleRouteChange() {
+      if (this.page !== 'home') {
+        this.saveNotice = '';
+      }
+
+      if (this.page === 'history') {
+        // Чекаємо, поки Vue вставить <canvas> у DOM, і перезапускаємо анімацію
+        this.$nextTick(() => {
+          this.hoveredPointIndex = -1;
+          this.startChartAnimation(true);
+        });
+      } else {
+        this.stopChartAnimation();
+      }
+
+      if (this.page === 'detail') {
+        this.loadDetail(this.itemId);
+      }
+    },
+
+    /**
+     * Знаходить запис за :id в IndexedDB (з резервним пошуком у localStorage)
+     */
+    async loadDetail(rawId) {
+      this.detailItem = null;
+      this.detailLoading = false;
+      const id = Number(rawId);
+      if (!Number.isInteger(id) || id <= 0) return;
+
+      this.detailLoading = true;
+      let item = null;
+      try {
+        item = await getHistoryItem(id);
+      } catch (err) {
+        console.error('Помилка читання запису з IndexedDB:', err);
+        item = loadFromLocalStorage().find((record) => Number(record.id) === id);
+      }
+
+      // Якщо за час очікування користувач перейшов на інший маршрут — ігноруємо результат
+      if (this.page !== 'detail' || this.itemId !== rawId) return;
+
+      this.detailItem = item || null;
+      this.detailLoading = false;
+    },
+
+    getItemRate(item) {
+      if (!item.amount) return '—';
+      return (Number(item.result) / Number(item.amount)).toFixed(4);
+    },
+
+    /**
+     * Підставляє параметри операції у форму та переходить на головну
+     */
+    repeatConversion(item) {
+      this.fromUnit = item.from;
+      this.toUnit = item.to;
+      this.amount = Number(item.amount);
+      navigate('/');
+    },
+
+    async handleDeleteFromDetail(id) {
+      await this.handleDeleteItem(id);
+      if (!this.dbError) {
+        navigate('/history');
+      }
+    },
+
+    /**
+     * Клік по точці графіка відкриває сторінку деталей цієї операції
+     */
+    handleCanvasClick() {
+      const point = this.chartPoints[this.hoveredPointIndex];
+      if (point && point.item.id) {
+        navigate(`/history/${point.item.id}`);
+      }
+    },
+
     async initStorage() {
       try {
         await migrateLocalStorageToIndexedDB();
@@ -646,7 +966,16 @@ const ConverterForm = {
 const app = createApp({
   components: {
     ConverterForm
+  },
+  // Практична №13: кореневий компонент отримує стан роутера для шаблону в index.html
+  data() {
+    return {
+      route: routerState
+    };
   }
 });
+
+// Перший рендер за поточною адресою (у тому числі при прямому відкритті #/history/5 чи F5)
+renderRoute();
 
 app.mount('#app');
