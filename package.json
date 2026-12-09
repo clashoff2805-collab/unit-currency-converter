@@ -1,0 +1,11 @@
+{
+  "name": "unit-currency-converter-server",
+  "version": "1.0.0",
+  "description": "Практична робота №14: локальний Node.js сервер для конвертера валют і одиниць (Варіант 6)",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js"
+  },
+  "author": "Тихий Денис Олександрович, ІП-51",
+  "license": "ISC"
+}

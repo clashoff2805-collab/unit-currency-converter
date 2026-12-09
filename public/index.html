@@ -1,0 +1,77 @@
+<!doctype html>
+<html lang="uk">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Конвертер валют і одиниць</title>
+    <link rel="stylesheet" href="css/style.css" />
+    <!-- Підключення Vue 3 через CDN -->
+    <script src="https://unpkg.com/vue@3/dist/vue.global.js"></script>
+  </head>
+  <body>
+    <header>
+      <h1>Конвертер валют і одиниць</h1>
+    </header>
+
+    <!-- Кореневий елемент для Vue -->
+    <main id="app">
+      <!-- Практична №13: меню клієнтської навігації SPA (hash-based роутинг) -->
+      <nav class="main-nav" aria-label="Навігація застосунку">
+        <a
+          href="#/"
+          data-link
+          class="nav-link"
+          :class="{ active: route.page === 'home' }"
+          >Конвертер</a
+        >
+        <a
+          href="#/history"
+          data-link
+          class="nav-link"
+          :class="{ active: route.page === 'history' || route.page === 'detail' }"
+          >Історія</a
+        >
+      </nav>
+
+      <section v-if="route.page === 'home'" class="card type-selection">
+        <h2>Вибір типу конвертації</h2>
+        <form class="type-form">
+          <label class="radio-label">
+            <input
+              type="radio"
+              name="conversion-type"
+              value="currency"
+              checked
+            />
+            <span>Валюта</span>
+          </label>
+        </form>
+      </section>
+
+      <!-- Компонент форми конвертації, графіка та історії -->
+      <!-- Практична №13: компонент показує ту «сторінку», яку обрав роутер -->
+      <converter-form
+        :page="route.page"
+        :item-id="route.params.id || ''"
+      ></converter-form>
+
+      <!-- Сторінка 404 для неіснуючого маршруту -->
+      <section v-if="route.page === 'not-found'" class="card not-found">
+        <h2>404 — Сторінку не знайдено</h2>
+        <p class="status-message">
+          Маршрут <code>{{ route.path }}</code> не існує в застосунку.
+        </p>
+        <a href="#/" data-link class="btn-link">На головну</a>
+      </section>
+    </main>
+
+    <footer>
+      <p>
+        Локальний сервер Node.js (/api/rates).
+        Виконано студентом групи ІП-51 Тихим Денисом. &copy; 2026.
+      </p>
+    </footer>
+
+    <script src="js/app.js"></script>
+  </body>
+</html>

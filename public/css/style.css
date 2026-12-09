@@ -333,6 +333,142 @@ form select:focus {
   color: #b91c1c;
 }
 
+/* Практична №13: навігація SPA та нові «сторінки» */
+.main-nav {
+  display: flex;
+  justify-content: center;
+  gap: 0.5rem;
+  width: 100%;
+  margin-bottom: 1.25rem;
+  padding: 0.35rem;
+  background-color: #ffffff;
+  border: 1px solid #d1d5db;
+  border-radius: 8px;
+  box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.1);
+}
+
+.nav-link {
+  flex: 1;
+  padding: 0.55rem 1rem;
+  border-radius: 6px;
+  font-weight: 600;
+  color: #374151;
+  text-align: center;
+  text-decoration: none;
+  transition:
+    background-color 0.2s,
+    color 0.2s;
+}
+
+.nav-link:hover {
+  background-color: #e5e7eb;
+  color: #111827;
+}
+
+.nav-link.active {
+  background-color: #1e3a8a;
+  color: #ffffff;
+}
+
+.btn-link {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 6px 14px;
+  border: 1px solid #1e3a8a;
+  border-radius: 6px;
+  font-size: 0.9rem;
+  font-weight: 600;
+  color: #1e3a8a;
+  text-decoration: none;
+  transition: all 0.2s ease;
+}
+
+.btn-link:hover {
+  background-color: #1e3a8a;
+  color: #ffffff;
+}
+
+.save-notice {
+  margin: 1rem 0 0;
+  padding: 0.6rem 0.8rem;
+  background-color: #ecfdf5;
+  border: 1px solid #10b981;
+  border-radius: 4px;
+  color: #065f46;
+  font-size: 0.9rem;
+}
+
+.save-notice a {
+  color: #065f46;
+  font-weight: 600;
+}
+
+.history-link {
+  text-decoration: none;
+}
+
+.history-link:hover {
+  color: #1e3a8a;
+  text-decoration: underline;
+}
+
+.detail-summary {
+  margin: 0 0 1rem;
+  font-size: 1.2rem;
+  font-weight: 700;
+  color: #1e3a8a;
+}
+
+.detail-list {
+  margin: 0 0 1.25rem;
+  text-align: left;
+}
+
+.detail-row {
+  display: flex;
+  justify-content: space-between;
+  gap: 1rem;
+  padding: 0.5rem 0.25rem;
+  border-bottom: 1px solid #e5e7eb;
+}
+
+.detail-row:last-child {
+  border-bottom: none;
+}
+
+.detail-row dt {
+  color: #6b7280;
+}
+
+.detail-row dd {
+  margin: 0;
+  font-weight: 600;
+  color: #111827;
+  text-align: right;
+}
+
+.detail-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 0.6rem;
+}
+
+.not-found code {
+  padding: 0.1rem 0.35rem;
+  background-color: #f3f4f6;
+  border-radius: 4px;
+}
+
+.server-check {
+  margin-top: 0.75rem;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.5rem;
+}
+
 footer {
   width: 100%;
   margin-top: auto;

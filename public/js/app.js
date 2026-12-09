@@ -105,8 +105,6 @@ async function migrateLocalStorageToIndexedDB() {
 // Практична №13 (Варіант 6): клієнтська маршрутизація (hash-based SPA)
 // ==========================================
 
-// Спільний реактивний стан роутера: Vue перемальовує контейнер <main id="app">
-// щоразу, коли view-функція змінює поточну «сторінку» та її параметри.
 const routerState = reactive({
   path: '/',
   page: 'home',
@@ -121,9 +119,6 @@ function setPage(page, params, title) {
   document.title = `${title} — ${APP_TITLE}`;
 }
 
-// View-функції маршрутів. Кожна лише вмикає потрібну «сторінку»:
-// попередній вміст контейнера прибирається через v-if, а розмітку і дані
-// рендерять уже наявні частини компонента ConverterForm (практикуми 7, 11, 12).
 function renderHome() {
   setPage('home', {}, 'Форма конвертації');
 }
@@ -140,18 +135,12 @@ function renderNotFound() {
   setPage('not-found', {}, 'Сторінку не знайдено');
 }
 
-// Таблиця маршрутів SPA: патерн шляху → view-функція.
-// «/» — форма конвертації, «/history» — історія зі сховища "history",
-// «/history/:id» — деталі однієї операції (:id — ключ запису в IndexedDB).
 const routes = [
   { path: '/', view: renderHome },
   { path: '/history', view: renderHistory },
   { path: '/history/:id', view: renderHistoryDetail }
 ];
 
-/**
- * Зіставляє шлях із патернами таблиці маршрутів і витягує параметри (:id)
- */
 function matchRoute(path) {
   const pathParts = path.split('/').filter(Boolean);
 
@@ -171,16 +160,13 @@ function matchRoute(path) {
     if (isMatch) return { view: route.view, params };
   }
 
-  return null; // маршрут не знайдено — сторінка 404
+  return null;
 }
 
 function getCurrentPath() {
   return location.hash.slice(1) || '/';
 }
 
-/**
- * Головна функція роутера: визначає шлях, шукає маршрут і викликає його view
- */
 function renderRoute() {
   const path = getCurrentPath();
   const match = matchRoute(path);
@@ -195,9 +181,6 @@ function renderRoute() {
   window.scrollTo(0, 0);
 }
 
-/**
- * Програмна навігація без перезавантаження сторінки (змінюється лише hash)
- */
 function navigate(path) {
   if (getCurrentPath() === path) {
     renderRoute();
@@ -206,15 +189,12 @@ function navigate(path) {
   location.hash = path;
 }
 
-// Кнопки «назад»/«вперед» браузера та ручна зміна адреси
 window.addEventListener('hashchange', renderRoute);
 
-// Перехоплення кліків по внутрішніх посиланнях з атрибутом data-link
 document.addEventListener('click', (event) => {
   const link = event.target.closest('a[data-link]');
   if (!link) return;
 
-  // Ctrl/Cmd/Shift-клік або середня кнопка — залишаємо стандартну поведінку (нова вкладка)
   if (event.button !== 0 || event.ctrlKey || event.metaKey || event.shiftKey) return;
 
   event.preventDefault();
@@ -226,7 +206,6 @@ document.addEventListener('click', (event) => {
 // ==========================================
 
 const ConverterForm = {
-  // Практична №13: поточна «сторінка» та параметр :id передаються з роутера
   props: {
     page: { type: String, default: 'home' },
     itemId: { type: String, default: '' }
@@ -240,7 +219,7 @@ const ConverterForm = {
 
       <div v-if="loading" class="status-message">Завантаження актуальних курсів...</div>
       <div v-if="error" class="error-message">{{ error }}</div>
-      <div v-if="!loading && !error" class="rates-info">Курси завантажено успішно.</div>
+      <div v-if="!loading && !error" class="rates-info">Курси завантажено з локального сервера (/api/rates).</div>
 
       <form class="converter-form" @submit.prevent="handleSaveConversion">
         <div class="form-group">
@@ -288,6 +267,19 @@ const ConverterForm = {
         </button>
       </form>
 
+      <!-- Практична №14: перевірка обчислення суми безпосередньо на сервері -->
+      <div class="server-check">
+        <button
+          type="button"
+          class="btn-refresh"
+          @click="calculateOnServer"
+          :disabled="!amount || amount <= 0"
+        >
+          Обчислити на сервері (/api/rates?from=...&amp;to=...)
+        </button>
+        <p v-if="serverCalcInfo" class="status-message">{{ serverCalcInfo }}</p>
+      </div>
+
       <p v-if="saveNotice" class="save-notice">
         {{ saveNotice }}
         <a href="#/history" data-link>Перейти до історії &rarr;</a>
@@ -296,7 +288,6 @@ const ConverterForm = {
 
     <!-- Маршрут «/history» — графік та історія конвертацій -->
     <template v-if="page === 'history'">
-    <!-- Практична №12 (Варіант 6): Міні-графік історії конвертацій на Canvas -->
     <section class="card chart-section">
       <div class="chart-header">
         <h2>Динаміка результатів конвертацій</h2>
@@ -340,7 +331,6 @@ const ConverterForm = {
       <ul v-else class="history-list">
         <li v-for="item in history" :key="item.id || item.timestamp" class="history-item">
           <div class="history-info">
-            <!-- Практична №13: посилання на сторінку деталей «/history/:id» -->
             <a
               v-if="item.id"
               :href="'#/history/' + item.id"
@@ -433,26 +423,24 @@ const ConverterForm = {
     return {
       amount: 1,
       fromUnit: 'USD',
-      toUnit: 'EUR',
+      toUnit: 'UAH',
       rates: {},
       loading: false,
       error: '',
       dbError: '',
       history: [],
-      // Стан анімації та інтерактивності Canvas
       animationFrameId: null,
       isAnimating: false,
       animationProgress: 1,
       chartPoints: [],
       hoveredPointIndex: -1,
-      // Практична №13: стан сторінки деталей та повідомлення про збереження
       detailItem: null,
       detailLoading: false,
-      saveNotice: ''
+      saveNotice: '',
+      serverCalcInfo: ''
     };
   },
   watch: {
-    // Реакція компонента на зміну маршруту (page або :id)
     routeKey: {
       handler() {
         this.handleRouteChange();
@@ -479,19 +467,38 @@ const ConverterForm = {
     }
   },
   methods: {
+    // Практична №14: перемикання fetch на локальний ендпоінт /api/rates
     async fetchRates() {
       this.loading = true;
       this.error = '';
       try {
-        const response = await fetch('https://api.frankfurter.dev/v1/latest?from=USD');
+        const response = await fetch('/api/rates');
         if (!response.ok) throw new Error('Помилка сервера');
 
         const data = await response.json();
         this.rates = { [data.base]: 1, ...data.rates };
       } catch (err) {
-        this.error = 'Не вдалося завантажити дані. Перевірте мережеве з\'єднання.';
+        this.error = 'Не вдалося завантажити дані. Перевірте з\'єднання із сервером.';
       } finally {
         this.loading = false;
+      }
+    },
+    // Практична №14: запит до GET /api/rates?from=...&to=...&amount=...
+    async calculateOnServer() {
+      this.serverCalcInfo = '';
+      try {
+        const params = new URLSearchParams({
+          from: this.fromUnit,
+          to: this.toUnit,
+          amount: String(this.amount)
+        });
+        const response = await fetch(`/api/rates?${params.toString()}`);
+        const data = await response.json();
+        if (!response.ok) throw new Error(data.error || 'Помилка сервера');
+
+        this.serverCalcInfo = `Відповідь сервера: ${data.amount} ${data.from} = ${data.result} ${data.to} (курс ${data.rate})`;
+      } catch (err) {
+        this.serverCalcInfo = `Помилка: ${err.message}`;
       }
     },
     swapRates() {
@@ -516,7 +523,6 @@ const ConverterForm = {
         this.history = fallbackItems.slice(0, 10);
       }
 
-      // Прив'язка анімації графіка до оновлення реальних даних історії
       this.hoveredPointIndex = -1;
       this.startChartAnimation(true);
     },
@@ -559,21 +565,12 @@ const ConverterForm = {
         this.dbError = 'Не вдалося видалити запис із бази даних.';
       }
     },
-    // ==========================================
-    // Практична №13: обробка маршрутів у компоненті
-    // ==========================================
-
-    /**
-     * Викликається при кожній зміні маршруту: вмикає графік на «/history»,
-     * завантажує запис на «/history/:id» і зупиняє анімацію на інших сторінках
-     */
     handleRouteChange() {
       if (this.page !== 'home') {
         this.saveNotice = '';
       }
 
       if (this.page === 'history') {
-        // Чекаємо, поки Vue вставить <canvas> у DOM, і перезапускаємо анімацію
         this.$nextTick(() => {
           this.hoveredPointIndex = -1;
           this.startChartAnimation(true);
@@ -586,10 +583,6 @@ const ConverterForm = {
         this.loadDetail(this.itemId);
       }
     },
-
-    /**
-     * Знаходить запис за :id в IndexedDB (з резервним пошуком у localStorage)
-     */
     async loadDetail(rawId) {
       this.detailItem = null;
       this.detailLoading = false;
@@ -605,45 +598,33 @@ const ConverterForm = {
         item = loadFromLocalStorage().find((record) => Number(record.id) === id);
       }
 
-      // Якщо за час очікування користувач перейшов на інший маршрут — ігноруємо результат
       if (this.page !== 'detail' || this.itemId !== rawId) return;
 
       this.detailItem = item || null;
       this.detailLoading = false;
     },
-
     getItemRate(item) {
       if (!item.amount) return '—';
       return (Number(item.result) / Number(item.amount)).toFixed(4);
     },
-
-    /**
-     * Підставляє параметри операції у форму та переходить на головну
-     */
     repeatConversion(item) {
       this.fromUnit = item.from;
       this.toUnit = item.to;
       this.amount = Number(item.amount);
       navigate('/');
     },
-
     async handleDeleteFromDetail(id) {
       await this.handleDeleteItem(id);
       if (!this.dbError) {
         navigate('/history');
       }
     },
-
-    /**
-     * Клік по точці графіка відкриває сторінку деталей цієї операції
-     */
     handleCanvasClick() {
       const point = this.chartPoints[this.hoveredPointIndex];
       if (point && point.item.id) {
         navigate(`/history/${point.item.id}`);
       }
     },
-
     async initStorage() {
       try {
         await migrateLocalStorageToIndexedDB();
@@ -653,16 +634,7 @@ const ConverterForm = {
       }
       await this.refreshHistory();
     },
-
-    // ==========================================
-    // Методи побудови та анімації графіка (Canvas)
-    // ==========================================
-
-    /**
-     * Обчислює координати точок графіка на основі масиву this.history
-     */
     computeChartPoints(width, height) {
-      // Беремо історію в хронологічному порядку (зліва направо: від старіших до новіших)
       const chronological = [...this.history].reverse();
       if (chronological.length === 0) return [];
 
@@ -689,10 +661,6 @@ const ConverterForm = {
         return { x, y, item };
       });
     },
-
-    /**
-     * Запускає або продовжує цикл анімації через requestAnimationFrame
-     */
     startChartAnimation(reset = false) {
       this.stopChartAnimation();
 
@@ -712,7 +680,7 @@ const ConverterForm = {
       }
 
       this.isAnimating = true;
-      const duration = 750; // мс
+      const duration = 750;
       const startProgress = this.animationProgress;
       let startTime = null;
 
@@ -721,7 +689,6 @@ const ConverterForm = {
         const elapsed = timestamp - startTime;
         const rawProgress = Math.min(1, startProgress + (elapsed / duration) * (1 - startProgress));
 
-        // Плавне сповільнення в кінці (ease-out cubic)
         const easedProgress = 1 - Math.pow(1 - rawProgress, 3);
         this.animationProgress = rawProgress;
 
@@ -738,10 +705,6 @@ const ConverterForm = {
 
       this.animationFrameId = requestAnimationFrame(step);
     },
-
-    /**
-     * Коректна зупинка циклу анімації через cancelAnimationFrame
-     */
     stopChartAnimation() {
       if (this.animationFrameId !== null) {
         cancelAnimationFrame(this.animationFrameId);
@@ -749,10 +712,6 @@ const ConverterForm = {
       }
       this.isAnimating = false;
     },
-
-    /**
-     * Перемикач Старт / Пауза для кнопки керування
-     */
     toggleChartAnimation() {
       if (this.isAnimating) {
         this.stopChartAnimation();
@@ -760,10 +719,6 @@ const ConverterForm = {
         this.startChartAnimation(this.animationProgress >= 1);
       }
     },
-
-    /**
-     * Відмальовує один кадр графіка з прогресом промальовування лінії [0..1]
-     */
     drawChartFrame(progress) {
       const canvas = this.$refs.historyCanvas;
       if (!canvas) return;
@@ -771,11 +726,9 @@ const ConverterForm = {
       const ctx = canvas.getContext('2d');
       const { width, height } = canvas;
 
-      // Обов'язкове очищення полотна перед кожним кадром
       ctx.clearRect(0, 0, width, height);
       ctx.save();
 
-      // Стан, коли історія ще порожня
       if (this.chartPoints.length === 0) {
         ctx.fillStyle = '#6b7280';
         ctx.font = '14px system-ui, -apple-system, sans-serif';
@@ -790,7 +743,6 @@ const ConverterForm = {
       const plotW = width - pad.left - pad.right;
       const plotH = height - pad.top - pad.bottom;
 
-      // 1. Фонова сітка та осі координат
       ctx.strokeStyle = '#e5e7eb';
       ctx.lineWidth = 1;
       const gridRows = 3;
@@ -802,7 +754,6 @@ const ConverterForm = {
         ctx.stroke();
       }
 
-      // Підписи мін/макс значень по осі Y
       const values = this.chartPoints.map((p) => Number(p.item.result));
       const minVal = Math.min(...values);
       const maxVal = Math.max(...values);
@@ -816,7 +767,6 @@ const ConverterForm = {
 
       const points = this.chartPoints;
 
-      // 2. Ламана лінія між точками з урахуванням прогресу анімації
       if (points.length > 1 && progress > 0) {
         const totalSegments = (points.length - 1) * progress;
         const fullSegments = Math.floor(totalSegments);
@@ -844,7 +794,6 @@ const ConverterForm = {
         ctx.stroke();
       }
 
-      // 3. Вузлові точки та підписи значень
       const visibleCount =
         points.length === 1
           ? 1
@@ -854,7 +803,6 @@ const ConverterForm = {
         const pt = points[i];
         const isHovered = i === this.hoveredPointIndex;
 
-        // Зовнішнє кільце при наведенні миші
         if (isHovered) {
           ctx.beginPath();
           ctx.arc(pt.x, pt.y, 8, 0, Math.PI * 2);
@@ -862,7 +810,6 @@ const ConverterForm = {
           ctx.fill();
         }
 
-        // Основна точка
         ctx.beginPath();
         ctx.arc(pt.x, pt.y, isHovered ? 5 : 4, 0, Math.PI * 2);
         ctx.fillStyle = isHovered ? '#1d4ed8' : '#ffffff';
@@ -871,7 +818,6 @@ const ConverterForm = {
         ctx.strokeStyle = '#1e3a8a';
         ctx.stroke();
 
-        // Підпис результату та валюти біля точки
         ctx.fillStyle = '#111827';
         ctx.font = isHovered
           ? 'bold 11px system-ui, -apple-system, sans-serif'
@@ -881,7 +827,6 @@ const ConverterForm = {
         ctx.fillText(`${pt.item.result} ${pt.item.to}`, pt.x, pt.y - 8);
       }
 
-      // 4. Спливаюча підказка (tooltip) при наведенні на точку
       if (this.hoveredPointIndex >= 0 && this.hoveredPointIndex < points.length) {
         const hovered = points[this.hoveredPointIndex];
         const label = `${hovered.item.amount} ${hovered.item.from} → ${hovered.item.result} ${hovered.item.to}`;
@@ -891,7 +836,6 @@ const ConverterForm = {
         const boxW = textWidth + 16;
         const boxH = 24;
 
-        // Не виходимо за межі полотна зліва/справа
         let boxX = hovered.x - boxW / 2;
         boxX = Math.max(8, Math.min(width - boxW - 8, boxX));
         const boxY = height - boxH - 4;
@@ -909,24 +853,19 @@ const ConverterForm = {
 
       ctx.restore();
     },
-
-    /**
-     * Обробка руху миші по Canvas для підсвічування найближчої точки
-     */
     handleCanvasMouseMove(event) {
       if (this.chartPoints.length === 0) return;
 
       const canvas = this.$refs.historyCanvas;
       const rect = canvas.getBoundingClientRect();
 
-      // Масштабуємо координати кліка/курсора з урахуванням CSS-розміру елемента
       const scaleX = canvas.width / rect.width;
       const scaleY = canvas.height / rect.height;
       const mouseX = (event.clientX - rect.left) * scaleX;
       const mouseY = (event.clientY - rect.top) * scaleY;
 
       let closestIdx = -1;
-      let minDistance = 18; // радіус чутливості в пікселях
+      let minDistance = 18;
 
       this.chartPoints.forEach((pt, idx) => {
         const dist = Math.hypot(pt.x - mouseX, pt.y - mouseY);
@@ -943,7 +882,6 @@ const ConverterForm = {
         }
       }
     },
-
     handleCanvasMouseLeave() {
       if (this.hoveredPointIndex !== -1) {
         this.hoveredPointIndex = -1;
@@ -958,7 +896,6 @@ const ConverterForm = {
     this.initStorage();
   },
   beforeUnmount() {
-    // Гарантована зупинка анімації при знищенні компонента
     this.stopChartAnimation();
   }
 };
@@ -967,7 +904,6 @@ const app = createApp({
   components: {
     ConverterForm
   },
-  // Практична №13: кореневий компонент отримує стан роутера для шаблону в index.html
   data() {
     return {
       route: routerState
@@ -975,7 +911,6 @@ const app = createApp({
   }
 });
 
-// Перший рендер за поточною адресою (у тому числі при прямому відкритті #/history/5 чи F5)
 renderRoute();
 
 app.mount('#app');
